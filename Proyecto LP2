@@ -2,4 +2,424 @@ integrantes:
 Ricardo Millan, 31.916.652
 Gabriel Lisboa, 32.280.556
 
+(Video Explicativo)
 https://youtu.be/P0YAZkuc0wY?si=u36K84ePnGu3B2M7
+
+(Programa del Proyecto)
+#include <iostream>
+#include <windows.h>
+#include <conio.h>
+#include <string>
+#include <ctime>
+
+using namespace std;
+
+// --- DEFINICIONES Y CONSTANTES ---
+#define ANCHO_PANTALLA 60
+#define ALTO_PANTALLA 25
+#define MAX_BALAS 5
+#define MAX_ENEMIGOS 10
+#define MAX_GANADORES 100
+
+// --- VARIABLES GLOBALES ---
+string listaGanadores[MAX_GANADORES];
+int totalGanadores = 0;
+
+// --- FUNCIONES DE UTILIDAD ---
+
+void gotoxy(int x, int y) {
+    HANDLE hCon = GetStdHandle(STD_OUTPUT_HANDLE);
+    COORD dwPos;
+    dwPos.X = x;
+    dwPos.Y = y;
+    SetConsoleCursorPosition(hCon, dwPos);
+}
+
+void ocultarCursor() {
+    HANDLE hCon = GetStdHandle(STD_OUTPUT_HANDLE);
+    CONSOLE_CURSOR_INFO cci;
+    cci.dwSize = 2;
+    cci.bVisible = FALSE;
+    SetConsoleCursorInfo(hCon, &cci);
+}
+
+void color(int color) {
+    HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+    SetConsoleTextAttribute(hConsole, color);
+}
+
+void dibujarMarco() {
+    color(7); // Blanco
+    for (int i = 0; i < ANCHO_PANTALLA; i++) {
+        gotoxy(i, 0); cout << "_";
+        gotoxy(i, ALTO_PANTALLA); cout << "_";
+    }
+    for (int i = 1; i < ALTO_PANTALLA; i++) {
+        gotoxy(0, i); cout << "|";
+        gotoxy(ANCHO_PANTALLA, i); cout << "|";
+    }
+}
+
+// --- LOGICA DE ORDENAMIENTO ---
+
+void mostrarGanadores() {
+    system("cls");
+    color(11);
+    cout << "=== LISTA DE JUGADORES DESTACADOS ===" << endl << endl;
+    color(7);
+
+    if (totalGanadores == 0) {
+        cout << "No hay ganadores registrados aun." << endl;
+    } else {
+        // Ordenamiento Burbuja
+        for (int i = 0; i < totalGanadores - 1; i++) {
+            for (int j = 0; j < totalGanadores - i - 1; j++) {
+                bool intercambiar = false;
+                
+                // Criterio 1: Longitud (Menor a mayor)
+                if (listaGanadores[j].length() > listaGanadores[j+1].length()) {
+                    intercambiar = true;
+                } 
+                // Criterio 2: Alfabetico si longitudes iguales
+                else if (listaGanadores[j].length() == listaGanadores[j+1].length()) {
+                    if (listaGanadores[j] > listaGanadores[j+1]) {
+                        intercambiar = true;
+                    }
+                }
+
+                if (intercambiar) {
+                    string aux = listaGanadores[j];
+                    listaGanadores[j] = listaGanadores[j+1];
+                    listaGanadores[j+1] = aux;
+                }
+            }
+        }
+
+        for (int i = 0; i < totalGanadores; i++) {
+            cout << i + 1 << ". " << listaGanadores[i] << " (Letras: " << listaGanadores[i].length() << ")" << endl;
+        }
+    }
+    
+    cout << "\nPresione cualquier tecla para volver...";
+    getch();
+}
+
+// --- JUEGO PRINCIPAL ---
+
+void jugarPartida() {
+    // Variables Jugador
+    int x = ANCHO_PANTALLA / 2;
+    int y = ALTO_PANTALLA - 2;
+    int oldX = x; // Para evitar parpadeo
+    int vida = 100;
+    int nivel = 1;
+    
+    // Variables de Estado
+    bool juegoTerminado = false;
+    bool victoria = false;
+    int tiempoInvulnerabilidad = 0; // Ticks de protección tras recibir daño
+
+    // Arrays Paralelos - Balas
+    int balaX[MAX_BALAS];
+    int balaY[MAX_BALAS];
+    bool balaActiva[MAX_BALAS];
+    for(int i=0; i<MAX_BALAS; i++) balaActiva[i] = false;
+
+    // Arrays Paralelos - Enemigos
+    int eneX[MAX_ENEMIGOS];
+    int eneY[MAX_ENEMIGOS];
+    bool eneVivo[MAX_ENEMIGOS];
+    int dirEnemigos = 1; 
+
+    // Bucle de Niveles
+    while (nivel <= 5 && !juegoTerminado) {
+        
+        system("cls");
+        dibujarMarco();
+        
+        // --- CONFIGURACION DE DIFICULTAD ---
+        int velocidadEnemigosTick = 0; 
+        int danioEnemigos = 0;
+        int colorEnemigo = 7;
+        int tiempoEspera = 30; // Controla FPS y velocidad general (menor = mas rapido)
+
+        switch(nivel) {
+            case 1: 
+                velocidadEnemigosTick = 15; danioEnemigos = 10; 
+                colorEnemigo = 10; tiempoEspera = 30; break; 
+            case 2: 
+                velocidadEnemigosTick = 12; danioEnemigos = 15; 
+                colorEnemigo = 14; tiempoEspera = 25; break; 
+            case 3: 
+                velocidadEnemigosTick = 10; danioEnemigos = 20; 
+                colorEnemigo = 12; tiempoEspera = 20; break; 
+            case 4: 
+                velocidadEnemigosTick = 8;  danioEnemigos = 25; 
+                colorEnemigo = 13; tiempoEspera = 15; break; 
+            case 5: 
+                velocidadEnemigosTick = 5;  danioEnemigos = 30; 
+                colorEnemigo = 11; tiempoEspera = 10; break; 
+        }
+
+        // Inicializar Enemigos
+        for(int i=0; i<MAX_ENEMIGOS; i++) {
+            eneX[i] = 5 + (i * 4); 
+            eneY[i] = 3; 
+            eneVivo[i] = true;
+        }
+        int enemigosRestantes = MAX_ENEMIGOS;
+        
+        // Dibujar Jugador Inicial
+        color(15); gotoxy(x, y); cout << "A";
+
+        // --- BUCLE DEL NIVEL (FRAME LOOP) ---
+        int contadorTiempo = 0;
+
+        while (enemigosRestantes > 0 && vida > 0) {
+            
+            // 1. HUD y Barra de Vida
+            color(7);
+            gotoxy(2, ALTO_PANTALLA + 1); 
+            cout << "NIVEL: " << nivel << " | VIDA: " << vida << "   ";
+            if(tiempoInvulnerabilidad > 0) {
+                color(12); cout << "[DANIO!]"; 
+                tiempoInvulnerabilidad--;
+            } else {
+                cout << "        ";
+            }
+
+            // 2. Control Jugador (Optimizada para evitar parpadeo)
+            bool movido = false;
+            if (GetAsyncKeyState(VK_LEFT) && x > 1) {
+                x--; movido = true;
+            }
+            if (GetAsyncKeyState(VK_RIGHT) && x < ANCHO_PANTALLA - 1) {
+                x++; movido = true;
+            }
+            
+            if (movido) {
+                // Borrar solo donde estaba
+                gotoxy(oldX, y); cout << " ";
+                // Dibujar donde está
+                if(tiempoInvulnerabilidad > 0 && contadorTiempo % 2 == 0) color(4); // Parpadeo rojo si herido
+                else color(15);
+                
+                gotoxy(x, y); cout << "A";
+                oldX = x; // Actualizar
+            } else if (tiempoInvulnerabilidad > 0) {
+                 // Redibujar si está herido para efecto parpadeo aunque no se mueva
+                if(contadorTiempo % 2 == 0) color(4); else color(15);
+                gotoxy(x, y); cout << "A";
+            }
+
+            // 3. Disparo
+            if (GetAsyncKeyState(VK_SPACE)) {
+                // Pequeño delay de disparo para no sacar un chorro continuo
+                static int delayDisparo = 0;
+                if (delayDisparo == 0) {
+                    for(int i=0; i<MAX_BALAS; i++) {
+                        if (!balaActiva[i]) {
+                            balaActiva[i] = true;
+                            balaX[i] = x;
+                            balaY[i] = y - 1;
+                            delayDisparo = 5; // Esperar 5 frames
+                            break; 
+                        }
+                    }
+                } else {
+                    delayDisparo--;
+                }
+            }
+
+            // 4. Balas
+            for(int i=0; i<MAX_BALAS; i++) {
+                if (balaActiva[i]) {
+                    gotoxy(balaX[i], balaY[i]); cout << " "; // Borrar
+                    balaY[i]--; 
+                    
+                    if (balaY[i] < 1) {
+                        balaActiva[i] = false; 
+                    } else {
+                        // Dibujar
+                        color(7); gotoxy(balaX[i], balaY[i]); cout << "*";
+                        
+                        // Colision Bala-Enemigo (Rango mejorado)
+                        for(int e=0; e<MAX_ENEMIGOS; e++) {
+                            if (eneVivo[e]) {
+                                // Hitbox un poco más generosa (posicion actual o justo la anterior vertical)
+                                if(balaX[i] == eneX[e] && (balaY[i] == eneY[e] || balaY[i] == eneY[e]+1)) {
+                                    eneVivo[e] = false;
+                                    balaActiva[i] = false;
+                                    gotoxy(eneX[e], eneY[e]); cout << " ";
+                                    gotoxy(balaX[i], balaY[i]); cout << " "; // Borrar bala tambien
+                                    enemigosRestantes--;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Enemigos
+            if (contadorTiempo % velocidadEnemigosTick == 0) {
+                bool tocarBorde = false;
+                
+                // Chequeo de bordes
+                for(int i=0; i<MAX_ENEMIGOS; i++) {
+                    if (eneVivo[i]) {
+                        if ((eneX[i] >= ANCHO_PANTALLA - 2 && dirEnemigos == 1) || 
+                            (eneX[i] <= 1 && dirEnemigos == -1)) {
+                            tocarBorde = true;
+                        }
+                    }
+                }
+
+                if (tocarBorde) {
+                    dirEnemigos *= -1;
+                    // Bajar TODOS una linea
+                    for(int i=0; i<MAX_ENEMIGOS; i++) {
+                         if (eneVivo[i]) {
+                            gotoxy(eneX[i], eneY[i]); cout << " "; 
+                            eneY[i]++;
+                         }
+                    }
+                } else {
+                    // Mover lateral
+                    for(int i=0; i<MAX_ENEMIGOS; i++) {
+                        if (eneVivo[i]) {
+                            gotoxy(eneX[i], eneY[i]); cout << " "; 
+                            eneX[i] += dirEnemigos;
+                        }
+                    }
+                }
+
+                // Dibujar y Daño al Jugador
+                color(colorEnemigo);
+                for(int i=0; i<MAX_ENEMIGOS; i++) {
+                    if (eneVivo[i]) {
+                        gotoxy(eneX[i], eneY[i]); cout << "M";
+                        
+                        // Si toca al jugador (Rango Y >= Jugador Y)
+                        if (eneY[i] >= y && tiempoInvulnerabilidad == 0) {
+                             // Comprobar colisión X aproximada (ancho del jugador)
+                             if (eneX[i] >= x-1 && eneX[i] <= x+1) {
+                                 vida -= danioEnemigos;
+                                 tiempoInvulnerabilidad = 15; // ~0.5 segundos invulnerable
+                             }
+                        }
+                        
+                        // Si llegan al fondo, vuelven arriba (Loop infinito de enemigos hasta matarlos)
+                        if (eneY[i] >= ALTO_PANTALLA - 1) {
+                            gotoxy(eneX[i], eneY[i]); cout << " ";
+                            eneY[i] = 2; 
+                        }
+                    }
+                }
+            }
+
+            contadorTiempo++;
+            Sleep(tiempoEspera); // FPS Dinámicos según dificultad
+        } // Fin While Nivel
+
+        // Comprobar resultado del nivel
+        if (vida <= 0) {
+            juegoTerminado = true;
+            system("cls");
+            color(12);
+            gotoxy(ANCHO_PANTALLA/2 - 5, ALTO_PANTALLA/2);
+            cout << "GAME OVER";
+            Sleep(2000);
+        } else {
+            // Nivel completado
+            if (nivel < 5) {
+                system("cls");
+                // Animación Nivel
+                for(int k=0; k<6; k++) {
+                    if(k%2==0) color(10); else color(0);
+                    gotoxy(ANCHO_PANTALLA/2 - 4, ALTO_PANTALLA/2);
+                    cout << "NIVEL " << nivel + 1;
+                    Sleep(300);
+                }
+                nivel++;
+            } else {
+                victoria = true;
+                break;
+            }
+        }
+    }
+
+    // --- VICTORIA Y GUARDADO ---
+    if (victoria) {
+        system("cls");
+        color(14); // Dorado
+        gotoxy(ANCHO_PANTALLA/2 - 4, ALTO_PANTALLA/2);
+        cout << "YOU WIN!";
+        Sleep(2000);
+        
+        system("cls");
+        color(7);
+        cout << "Felicidades! Ingrese su nombre: ";
+        
+        // --- CORRECCIÓN CRITICA DE INPUT ---
+        string nombre;
+        // Limpiar buffer de teclado residual (enter, flechas, espacio)
+        while(kbhit()) getch(); 
+        // Limpiar estado de cin por si acaso
+        cin.clear();
+        // Obtener la linea completa
+        getline(cin, nombre);
+        
+        if (nombre.empty()) nombre = "Anonimo"; // Prevenir nombres vacios
+
+        if (totalGanadores < MAX_GANADORES) {
+            listaGanadores[totalGanadores] = nombre;
+            totalGanadores++;
+            cout << "\nNombre registrado exitosamente." << endl;
+        } else {
+            cout << "\nMemoria llena." << endl;
+        }
+        Sleep(1500);
+    }
+}
+
+// --- MAIN ---
+int main() {
+    ocultarCursor();
+    srand(time(0));
+    char opcion;
+
+    do {
+        system("cls");
+        color(11);
+        cout << "========================================" << endl;
+        cout << "       SPACE INVADERS - ACADEMICO       " << endl;
+        cout << "========================================" << endl;
+        color(7);
+        cout << "1. Jugar Partida" << endl;
+        cout << "2. Ver lista de jugadores destacados" << endl;
+        cout << "3. Cerrar Partida" << endl;
+        cout << "\nSeleccione una opcion: ";
+        
+        // Limpiar buffer antes de leer opción para evitar saltos raros
+        while(kbhit()) getch();
+        opcion = getch();
+
+        switch(opcion) {
+            case '1':
+                jugarPartida();
+                break;
+            case '2':
+                mostrarGanadores();
+                break;
+            case '3':
+                cout << "\nSaliendo..." << endl;
+                break;
+            default:
+                break;
+        }
+
+    } while(opcion != '3');
+
+    return 0;
+}
